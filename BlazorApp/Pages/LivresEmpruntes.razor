@@ -1,0 +1,110 @@
+@page "/livresempruntes"
+@using SharedModels.Records
+@inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Livres empruntés</PageTitle>
+
+<strong>A creuser sur votre temps libre, comment faire si je veux pouvoir utiliser ce token depuis ma page blazor qui affcihe les emprunts ?</strong>
+<p>Pour cela on demande d'abord un token via la route /api/Auth/login puis on l’utilise pour appeler l’endpoint sécurisé (/api/Borrowings)</p>
+<p>J'ai laissé la section ligne 81 si vous voulez tester manuellement avec un token.</p>
+
+
+<h3>Livres empruntés</h3>
+
+@if (emprunts is null)
+{
+    <p><em>Chargement des emprunts</em></p>
+}
+else if (!emprunts.Any())
+{
+    <p><em>Aucun emprunt trouvé</em></p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Date Emprunt</th>
+                <th>Date de Retour</th>
+                <th>Utilisateur</th>
+                <th>Livre</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in emprunts)
+            {
+                <tr>
+                    <td>@e.Id</td>
+                    <td>@e.BorrowDate.ToShortDateString()</td>
+                    <td>@(e.ReturnDate?.ToShortDateString() ?? "-")</td>
+                    <td>@e.UserName</td>
+                    <td>@e.BookTitle</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+@code {
+    private List<EmpruntRecord>? emprunts;
+
+    /// <summary>
+    /// Méthode exécutée lors de l’initialisation du composant.
+    /// Elle récupère un token JWT depuis l’API /api/Auth/login
+    /// puis appelle l’endpoint protégé /api/Borrowings pour
+    /// afficher la liste des emprunts.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        var client = HttpClientFactory.CreateClient("BiblioWebAPI");
+
+        try
+        {
+            var loginResponse = await client.PostAsync("api/Auth/login?role=Admin", null);
+            if (!loginResponse.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var json = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+            var token = json?.token;
+
+            if (string.IsNullOrEmpty(token))
+            {
+                Console.Error.WriteLine("Aucun token reçu");
+                return;
+            }
+
+            //token manuellement pour tester (q 1 a 8)
+            // Exemple :
+            // var token = "";
+
+            client.DefaultRequestHeaders.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+            emprunts = await client.GetFromJsonAsync<List<EmpruntRecord>>("api/Borrowings");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Erreur API: {ex.Message}");
+            emprunts = new();
+        }
+    }
+
+    /// <summary>
+    /// Structure utilisée pour désérialiser
+    /// </summary>
+    private class LoginResponse
+    {
+
+        public string token { get; set; } = "";
+
+        public string role { get; set; } = "";
+
+        public DateTime expires { get; set; }
+    }
+}
+
+
+
+
